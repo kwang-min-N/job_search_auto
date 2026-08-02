@@ -1,0 +1,22 @@
+# 비밀값 — 절대 커밋 금지
+.env
+.env.*
+!.env.example
+new_refresh_token.txt
+
+# 수집 데이터 (로컬 잔재. 실제 저장소는 Supabase)
+data/
+*.db
+
+# 실행 산출물
+debug_*.html
+cron.log
+__pycache__/
+*.pyc
+
+# 환경
+venv/
+.venv/
+
+# macOS
+.DS_Store

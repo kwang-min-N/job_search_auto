@@ -1,0 +1,152 @@
+# 비밀값은 여기 넣지 마세요. 전부 .env(환경변수)로 갑니다.
+# 이 파일은 저장소에 커밋됩니다.
+
+model: gemini-3.6-flash     # 무료 등급. 한도에 걸리면 gemini-3.5-flash-lite
+min_score: 60               # 이 점수 미만은 발송 안 함
+# 주 1회 발송 기준. 헤더 1통 + 공고당 1통이라 10이면 총 11통입니다.
+max_notify: 10
+
+# 직무명만 넣으세요. '신입' 같은 조건어를 붙이면 검색이 AND 매칭이라
+# 공고 본문에 그 단어가 없는 신입 공고까지 통째로 놓칩니다
+# (원티드 기준: '데이터 엔지니어' 20건 → '데이터 엔지니어 신입' 0건).
+# 경력 거르기는 검색어가 아니라 profile과 점수로 합니다.
+keywords:
+  - 데이터 분석가
+  - 데이터 엔지니어
+  - LLM 엔지니어
+  - AI 엔지니어
+
+# Claude가 공고를 채점할 때 기준으로 삼는 프로필.
+# 알림 품질 = 이 문단의 품질. 여기가 이 봇의 성능을 결정합니다.
+profile: |
+  - 대학원(석사) 졸업 후 첫 취업 준비 중인 신입. 경력 3년 이상 요구 공고는 지원 불가.
+  - 목표 직무 우선순위: 1) 데이터 엔지니어·분석가 2) LLM/AI 엔지니어 3) 연구직
+  - 보유 역량: Python, PyTorch, NLP(BERT/KoELECTRA/BERTopic), RAG, LangChain,
+    Kubernetes/Docker, PostgreSQL·SQL, 네트워크 분석, 인과추론(DID) 등 통계 분석, AARRR분석, Cohort분석, funnel분석
+  - 경험: AI 플랫폼 기업 인턴(에이전트 벤치마크 데이터셋 구축, 사내 지식관리 데모),
+    KCI 논문 다수(제1저자 포함), 국제학회 발표
+  - 관심 도메인: 이커머스, 콘텐츠, 금융, 의료, 공공
+  - 관심 낮음: 마케팅 직무, 영업, 단순 데이터 라벨링/입력, AI 교육·강사직
+  - 근무지: 수도권·부산, 대구 선호.
+
+
+# ─────────────────────────────────────────────────────────────
+# 수집 소스
+#
+# ⚠️ selectors 값은 전부 "확인 필요" 상태입니다.
+#    사이트 마크업은 수시로 바뀌고 제가 실제 페이지를 열어볼 수 없어서,
+#    아래 값은 출발점일 뿐입니다. 반드시 이 순서로 맞추세요:
+#
+#      python scripts/inspect_page.py saramin "LLM 엔지니어" --dump
+#
+#    → 잡힌 건수와 필드값이 출력됩니다. 0건이면 저장된 HTML을 브라우저로 열고
+#      개발자도구에서 실제 클래스명을 확인해 아래를 고치세요.
+#
+# 크롤링 예절 설정 (기본값이 이미 충분히 보수적입니다):
+#   min_delay / max_delay : 요청 간 랜덤 지연(초)
+#   max_requests          : 실행당 총 요청 상한 (버그 안전장치)
+#   pages                 : 키워드당 넘길 페이지 수. 1로 시작하세요
+# ─────────────────────────────────────────────────────────────
+
+sources:
+
+  saramin:
+    enabled: true
+    type: crawl
+    mode: html
+    base_url: https://www.saramin.co.kr
+    # 코드가 채워주는 플레이스홀더는 {keyword}, {page} 두 개뿐입니다.
+    # 나머지 파라미터는 실제 값을 그대로 박아두세요 (중괄호로 감싸면 KeyError).
+    search_url: "https://www.saramin.co.kr/zf_user/search?search_area=main&search_done=y&search_optional_item=n&searchType=search&searchword={keyword}&recruitPage={page}"
+    pages: 1
+    # 공고 ID가 들어있는 쿼리 파라미터. 목록 URL 끝에 붙는 search_uuid를
+    # ID로 오인하면 한 페이지의 40건이 전부 같은 ID가 됩니다.
+    id_param: rec_idx
+    # 목록 링크는 검색어·search_uuid가 붙어 239자까지 갑니다. 카카오 텍스트
+    # 템플릿은 200자 제한이라 ID만으로 짧은 정규 URL을 다시 만듭니다.
+    detail_url: "https://www.saramin.co.kr/zf_user/jobs/view?rec_idx={id}"
+    min_delay: 4
+    max_delay: 9
+    max_requests: 30
+    respect_robots: true
+    selectors:            # ⚠️ inspect_page.py 로 검증 필요
+      item: ".item_recruit"
+      title: ".area_job .job_tit a"
+      url: ".area_job .job_tit a"
+      company: ".area_corp .corp_name a"
+      location: ".job_condition span:nth-of-type(1)"
+      experience: ".job_condition span:nth-of-type(2)"
+      deadline: ".job_date .date"
+
+  # 2026-08-02 실측 결과 끕니다. 셀렉터가 틀려서가 아니라 검색이 안 되기 때문입니다.
+  #   - /search?q=... : 스켈레톤만 오는 SPA. 서버 HTML에 공고가 없습니다.
+  #   - /list/recruit?q=... : 서버 렌더링되고 24건이 잡히지만 q가 무시됩니다.
+  #     ('데이터 분석가'와 '용접'의 결과 24건이 100% 동일)
+  #     내용도 마케팅·영업 인턴 위주라 profile의 '관심 낮음'과 겹칩니다.
+  # 다시 켜려면 개발자도구 Network에서 실제 검색 요청(GraphQL로 보입니다)을 찾아
+  # mode: json 으로 붙이세요. 아래 selectors는 /list/recruit 기준으로 검증된 값이라
+  # 그때 재사용할 수 있습니다.
+  linkareer:
+    enabled: true
+    type: crawl
+    mode: html
+    base_url: https://linkareer.com
+    search_url: "https://linkareer.com/list/recruit?q={keyword}&page={page}"
+    pages: 1
+    # q가 무시되므로 키워드마다 요청해봐야 같은 24건이 옵니다. 1회만 받습니다.
+    keyword_search: false
+    detail_url: "https://linkareer.com/activity/{id}"
+    min_delay: 5
+    max_delay: 10
+    max_requests: 20
+    selectors:            # /list/recruit 에서 실측 검증됨 (24건)
+      item: "table.recruit-list-table tbody tr"
+      title: ".item-recruit-name"
+      url: "a.recruit-link"
+      company: ".company-name"
+      experience: ".short-info-typo:nth-of-type(1)"
+      location: ".short-info-typo:nth-of-type(2)"
+      deadline: ".short-info-typo:nth-of-type(3)"
+      # 회사 로고는 lazy-load 자리표시자(data:image/svg+xml)만 옵니다.
+      # 실제 이미지가 없으므로 fallback_image가 쓰입니다.
+
+  wanted:
+    enabled: true         # SPA지만 목록을 그리는 JSON을 직접 받으므로 안정적입니다
+    type: crawl
+    mode: json
+    base_url: https://www.wanted.co.kr
+    # 페이지가 내부적으로 호출하는 목록 API. HTML 파싱보다 요청 수도 적고 안 깨집니다.
+    # 페이지 넘김은 쪽수가 아니라 건너뛸 건수({offset}) 방식입니다.
+    search_url: "https://www.wanted.co.kr/api/v4/jobs?country=kr&query={keyword}&job_sort=job.latest_order&locations=all&years=-1&limit={limit}&offset={offset}"
+    items_path: "data"
+    # 공고 상세 URL. 코드가 채워주는 값은 {id} 하나뿐입니다 (field_map.id에서 뽑은 값).
+    detail_url: "https://www.wanted.co.kr/wd/{id}"
+    pages: 1
+    page_size: 20         # {limit}/{offset} 계산에 쓰입니다
+    min_delay: 4
+    max_delay: 8
+    max_requests: 20
+    field_map:
+      id: id
+      title: position
+      company: company.name
+      location: address.full_location
+      deadline: due_time
+      image: logo_img.origin      # 회사 로고. 카카오 리스트 템플릿 항목 이미지로 씁니다
+      # annual_from은 "최소 요구 경력(년)"입니다. 0이면 신입 지원 가능.
+      experience: annual_from
+
+  # 승인이 나면 크롤링 대신 이쪽을 켜세요. 훨씬 안정적입니다.
+  work24:
+    enabled: false
+    type: api
+    count: 50
+  saramin_api:
+    enabled: false
+    type: api
+    count: 50
+    experience_level: 1
+  wanted_api:
+    enabled: false
+    type: api
+    count: 30
