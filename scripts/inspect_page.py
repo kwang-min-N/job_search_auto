@@ -47,9 +47,9 @@ def main() -> int:
 
     with PoliteSession(
         settings["base_url"],
-        min_delay=1.0,
-        max_delay=2.0,
-        max_requests=3,
+        min_delay=2.0,
+        max_delay=3.0,
+        max_requests=6,
         respect_robots=settings.get("respect_robots", True),
     ) as sess:
         if not sess.allowed(url):
